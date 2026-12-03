@@ -3,6 +3,48 @@ entries:
   langfuse:
   - apiVersion: v2
     appVersion: 4.88.0
+    created: "2026-12-03T14:00:47.638287689Z"
+    dependencies:
+    - alias: postgresql
+      condition: postgresql.deploy
+      name: postgres
+      repository: https://groundhog2k.github.io/helm-charts/
+      version: 1.6.3
+    - alias: redis
+      condition: redis.deploy
+      name: valkey
+      repository: https://valkey-io.github.io/valkey-helm
+      version: 0.9.4
+    - alias: s3
+      condition: s3.deploy
+      name: seaweedfs
+      repository: https://seaweedfs.github.io/seaweedfs/helm
+      version: 4.23.0
+    description: Open source LLM engineering platform - LLM observability, metrics,
+      evaluations, prompt management.
+    digest: fca996f05a349cbe5d38ab7d0f4cfff447217bc77510a396a5d15d2c2c5ead76
+    home: https://langfuse.com/
+    icon: https://langfuse.com/langfuse_logo.png
+    keywords:
+    - langfuse
+    - llm
+    - observability
+    - prompt management
+    - metrics
+    maintainers:
+    - email: contact@langfuse.com
+      name: langfuse
+      url: https://langfuse.com/
+    name: langfuse
+    sources:
+    - https://github.com/langfuse/langfuse-k8s
+    - https://github.com/langfuse/langfuse
+    type: application
+    urls:
+    - https://github.com/langfuse/langfuse-k8s/releases/download/langfuse-2.3.2/langfuse-2.3.2.tgz
+    version: 2.3.2
+  - apiVersion: v2
+    appVersion: 4.88.0
     created: "2026-11-30T20:33:53.449235741Z"
     dependencies:
     - alias: postgresql
@@ -5745,4 +5787,4 @@ entries:
     urls:
     - https://github.com/langfuse/langfuse-k8s/releases/download/langfuse-0.1.0/langfuse-0.1.0.tgz
     version: 0.1.0
-generated: "2026-11-30T20:33:53.449562192Z"
+generated: "2026-12-03T14:00:47.638563555Z"
