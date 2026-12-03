@@ -337,6 +337,12 @@ Open source LLM engineering platform - LLM observability, metrics, evaluations, 
 | langfuse.worker.pod.priorityClassName | string | `nil` | PriorityClass for the worker pods. Overrides the global priorityClassName |
 | langfuse.worker.pod.tolerations | string | `nil` | Tolerations for the worker pods. Overrides the global tolerations |
 | langfuse.worker.pod.topologySpreadConstraints | string | `nil` | Topology spread constraints for the worker pods. Overrides the global topologySpreadConstraints |
+| langfuse.worker.readinessProbe.failureThreshold | int | `3` | Failure threshold for readinessProbe. |
+| langfuse.worker.readinessProbe.initialDelaySeconds | int | `20` | Initial delay seconds for readinessProbe. |
+| langfuse.worker.readinessProbe.path | string | `"/api/ready"` | Path to check for readiness. `/api/ready` checks Postgres and Redis connectivity and returns 503 after SIGTERM. |
+| langfuse.worker.readinessProbe.periodSeconds | int | `10` | Period seconds for readinessProbe. |
+| langfuse.worker.readinessProbe.successThreshold | int | `1` | Success threshold for readinessProbe. |
+| langfuse.worker.readinessProbe.timeoutSeconds | int | `5` | Timeout seconds for readinessProbe. |
 | langfuse.worker.replicas | string | `nil` | Number of replicas to use if HPA is not enabled. Defaults to the global replicas |
 | langfuse.worker.resources | object | `{}` | Resources for the langfuse worker pods. Defaults to the global resources |
 | langfuse.worker.revisionHistoryLimit | string | `nil` | Number of old ReplicaSets to retain to allow rollback. |
