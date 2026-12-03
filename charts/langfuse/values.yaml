@@ -487,7 +487,7 @@ langfuse:
       successThreshold: 1
 
     readinessProbe:
-      # -- Path to check for readiness. `/api/ready` checks Postgres and Redis connectivity and fails after SIGTERM, ensuring the pod is drained before shutdown.
+      # -- Path to check for readiness. `/api/ready` checks Postgres and Redis connectivity and returns 503 after SIGTERM.
       path: "/api/ready"
       # -- Initial delay seconds for readinessProbe.
       initialDelaySeconds: 20
