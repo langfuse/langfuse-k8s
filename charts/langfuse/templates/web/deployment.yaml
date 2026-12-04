@@ -42,6 +42,9 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      {{- if not (kindIs "invalid" .Values.langfuse.web.terminationGracePeriodSeconds) }}
+      terminationGracePeriodSeconds: {{ .Values.langfuse.web.terminationGracePeriodSeconds }}
+      {{- end }}
       {{- if .Values.langfuse.web.hostAliases }}
       hostAliases:
         {{- toYaml .Values.langfuse.web.hostAliases | nindent 8 }}
@@ -70,7 +73,7 @@ spec:
         - name: {{ .Chart.Name }}-web
           securityContext:
             {{- toYaml .Values.langfuse.securityContext | nindent 12 }}
-          image: "{{ .Values.langfuse.web.image.repository }}:{{ coalesce .Values.langfuse.web.image.tag .Values.langfuse.image.tag .Chart.AppVersion }}"
+          image: "{{ include "langfuse.imageRepository" (list $ .Values.langfuse.web.image) }}:{{ coalesce .Values.langfuse.web.image.tag .Values.langfuse.image.tag .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.langfuse.web.image.pullPolicy | default .Values.langfuse.image.pullPolicy }}
           env:
             {{- include "langfuse.commonEnv" . | nindent 12 }}
