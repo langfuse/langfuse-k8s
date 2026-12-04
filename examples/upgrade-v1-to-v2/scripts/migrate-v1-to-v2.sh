@@ -61,7 +61,8 @@ Options:
       --force               Continue after Postgres lag / readiness / queue-drain failures
       --dry-run             Preflight + plan + generate values; do not change the cluster
       --skip-prereqs        Do not install cert-manager / ClickHouse operator
-      --worker-drain-seconds N  Max seconds to wait for v1 Redis queues after scaling web down (default: 60)
+      --worker-drain-seconds N  Max seconds to wait for v1 Redis queues after scaling web down;
+                            on timeout v1 web is scaled back up and the script stops (default: 60)
   -h, --help                Show this help
 
 Environment: KUBECTL, HELM, KCTX, NAMESPACE, WORKER_DRAIN_SECONDS, MC_IMAGE, IMAGE_TAG
@@ -820,24 +821,28 @@ v1_redis_pod() {
   return 1
 }
 
+# Jobs waiting, active or delayed in the BullMQ queues under <prefix>. Delayed
+# "repeat:<key>:<millis>" entries are not counted: BullMQ keeps the next run of
+# every repeatable job there for as long as the worker runs.
 v1_queue_depth() {
-  local pod=$1 pw=$2
+  local pod=$1 pw=$2 prefix=$3
   kx_exec_with_secret_env "$NAMESPACE" "$pod" REDISCLI_AUTH "$pw" sh -c '
+    prefix=$1
     depth=0
-    for k in $(redis-cli --no-auth-warning --scan --pattern "bull:*:wait"; redis-cli --no-auth-warning --scan --pattern "bull:*:active"); do
+    for k in $(redis-cli --no-auth-warning --scan --pattern "$prefix:*:wait"; redis-cli --no-auth-warning --scan --pattern "$prefix:*:active"); do
       n=$(redis-cli --no-auth-warning LLEN "$k" 2>/dev/null || echo 0)
       depth=$((depth + ${n:-0}))
     done
-    for k in $(redis-cli --no-auth-warning --scan --pattern "bull:*:delayed"); do
-      n=$(redis-cli --no-auth-warning ZCARD "$k" 2>/dev/null || echo 0)
+    for k in $(redis-cli --no-auth-warning --scan --pattern "$prefix:*:delayed"); do
+      n=$(redis-cli --no-auth-warning ZRANGE "$k" 0 -1 2>/dev/null | grep -cv "^repeat:")
       depth=$((depth + ${n:-0}))
     done
     echo "$depth"
-  ' | tr -d '[:space:]'
+  ' sh "$prefix" | tr -d '[:space:]'
 }
 
 drain_v1_queues() {
-  local pod pw depth i
+  local pod pw prefix depth i
   if [ "$REDIS_ON" -ne 1 ]; then
     if [ "$YES" -eq 1 ]; then
       log "v1 Redis is external — waiting ${WORKER_DRAIN_SECONDS}s for the worker to drain"
@@ -862,18 +867,26 @@ drain_v1_queues() {
     sleep "$WORKER_DRAIN_SECONDS"
     return 0
   fi
-  log "waiting up to ${WORKER_DRAIN_SECONDS}s for v1 Redis BullMQ queues on $pod to drain"
+  # Langfuse uses REDIS_KEY_PREFIX as the BullMQ key prefix; BullMQ defaults to "bull".
+  prefix=$(kx -n "$NAMESPACE" exec "deploy/${SRC_FULLNAME}-worker" -c langfuse-worker -- printenv REDIS_KEY_PREFIX 2>/dev/null || true)
+  prefix=${prefix:-bull}
+  log "waiting up to ${WORKER_DRAIN_SECONDS}s for v1 BullMQ queues under '$prefix:' on $pod to drain"
   for i in $(seq 1 "$WORKER_DRAIN_SECONDS"); do
-    depth=$(v1_queue_depth "$pod" "$pw" || echo 999)
+    depth=$(v1_queue_depth "$pod" "$pw" "$prefix" || echo 999)
     [ "${depth:-999}" = "0" ] && { log "v1 Redis queues are empty"; return 0; }
     sleep 1
   done
+  if [ "$FORCE" -eq 0 ]; then
+    log "scaling ${SRC_FULLNAME}-web back to $V1_WEB_REPLICAS replica(s)"
+    kx -n "$NAMESPACE" scale deploy/"${SRC_FULLNAME}-web" --replicas="$V1_WEB_REPLICAS"
+  fi
   fail_or_force "v1 Redis queue depth is still ${depth:-unknown} after ${WORKER_DRAIN_SECONDS}s"
 }
 
 # --- 7. Freeze & final delta ------------------------------------------------
 confirm "FREEZE window: scale down v1 web (then worker) and run final deltas? This starts application downtime."
 
+V1_WEB_REPLICAS=$(kx -n "$NAMESPACE" get deploy "${SRC_FULLNAME}-web" -o jsonpath='{.spec.replicas}')
 kx -n "$NAMESPACE" scale deploy/"${SRC_FULLNAME}-web" --replicas=0
 drain_v1_queues
 kx -n "$NAMESPACE" scale deploy/"${SRC_FULLNAME}-worker" --replicas=0
