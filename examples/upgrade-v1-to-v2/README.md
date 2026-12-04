@@ -36,7 +36,8 @@ HTTPRoute you manage yourself is treated like the no-Ingress case.
 > Reuse the same Langfuse `salt`, `encryptionKey` and `nextauth.secret` on v2 — otherwise encrypted
 > Postgres columns become undecryptable. Keep the **same Langfuse application version** on the v1
 > source and the v2 sibling while copying data — the image tag v1 web and worker actually run,
-> however it was set (chart `appVersion`, values file, `--set` or GitOps parameters). Minimum
+> however it was set (chart `appVersion`, values file, `--set` or GitOps parameters). The script
+> reads that tag from the v1 Deployments and requires an exact `x.y.z` release tag. Minimum
 > supported source version for this guide: **v3.224.1**.
 
 ## Automated migration
