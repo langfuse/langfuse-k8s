@@ -6,6 +6,10 @@ on:
       - main
     paths:
       - "charts/*/Chart.yaml"
+  # Manual re-release: publishes whatever version main's Chart.yaml holds.
+  # Safe to re-run — the OCI push is idempotent and chart-releaser skips
+  # versions that already have a tag/release.
+  workflow_dispatch: {}
 
 permissions: {}
 
@@ -22,7 +26,7 @@ jobs:
       packages: write # Push Helm charts to GitHub Container Registry.
     steps:
       - name: Checkout
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -33,7 +37,17 @@ jobs:
           git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
 
       - name: Install Helm
-        uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+
+      - name: Add chart dependency repositories
+        # cr package resolves HTTPS chart dependencies through the local Helm
+        # repo config — unlike the previous OCI dependencies, they must be
+        # registered explicitly or chart-releaser fails with
+        # "no repository definition for <url>".
+        run: |
+          helm repo add groundhog2k https://groundhog2k.github.io/helm-charts/
+          helm repo add valkey https://valkey-io.github.io/valkey-helm
+          helm repo add seaweedfs https://seaweedfs.github.io/seaweedfs/helm
 
       - name: Update dependencies
         run: helm dependency update charts/langfuse/
@@ -53,7 +67,7 @@ jobs:
           echo "Chart: $CHART_NAME:$CHART_VERSION in $CHART_DIR"
 
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -75,7 +89,7 @@ jobs:
           REPO_LOWER: ${{ steps.chart-version.outputs.repo_lower }}
 
       - name: Run chart-releaser
-        uses: helm/chart-releaser-action@cae68fefc6b5f367a0275617c9f83181ba54714f # v1.7.0
+        uses: helm/chart-releaser-action@92c6b97fa9f664492a2592e0d1d80bc6bf378957 # v1.9.0
         env:
           CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
           CR_GENERATE_RELEASE_NOTES: "true"

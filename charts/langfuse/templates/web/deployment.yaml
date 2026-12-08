@@ -15,9 +15,9 @@ metadata:
   {{- end }}
 spec:
   {{- if not (or .Values.langfuse.web.hpa.enabled .Values.langfuse.web.keda.enabled) }}
-  replicas: {{ .Values.langfuse.web.replicas | default .Values.langfuse.replicas }}
+  replicas: {{ ternary .Values.langfuse.replicas .Values.langfuse.web.replicas (kindIs "invalid" .Values.langfuse.web.replicas) }}
   {{- end }}
-  revisionHistoryLimit: {{ .Values.langfuse.web.revisionHistoryLimit | default .Values.langfuse.revisionHistoryLimit }}
+  revisionHistoryLimit: {{ ternary .Values.langfuse.revisionHistoryLimit .Values.langfuse.web.revisionHistoryLimit (kindIs "invalid" .Values.langfuse.web.revisionHistoryLimit) }}
   {{- with (coalesce .Values.langfuse.web.deployment.strategy .Values.langfuse.deployment.strategy) }}
   strategy:
     {{- toYaml . | nindent 4 }}
@@ -42,6 +42,9 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      {{- if not (kindIs "invalid" .Values.langfuse.web.terminationGracePeriodSeconds) }}
+      terminationGracePeriodSeconds: {{ .Values.langfuse.web.terminationGracePeriodSeconds }}
+      {{- end }}
       {{- if .Values.langfuse.web.hostAliases }}
       hostAliases:
         {{- toYaml .Values.langfuse.web.hostAliases | nindent 8 }}
@@ -70,12 +73,14 @@ spec:
         - name: {{ .Chart.Name }}-web
           securityContext:
             {{- toYaml .Values.langfuse.securityContext | nindent 12 }}
-          image: "{{ .Values.langfuse.web.image.repository }}:{{ coalesce .Values.langfuse.web.image.tag .Values.langfuse.image.tag .Chart.AppVersion }}"
+          image: "{{ include "langfuse.imageRepository" (list $ .Values.langfuse.web.image) }}:{{ coalesce .Values.langfuse.web.image.tag .Values.langfuse.image.tag .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.langfuse.web.image.pullPolicy | default .Values.langfuse.image.pullPolicy }}
           env:
             {{- include "langfuse.commonEnv" . | nindent 12 }}
             - name: PORT
               value: {{ .Values.langfuse.web.service.port | quote }}
+            {{- include "langfuse.aiFeaturesMcpWebEnv" . | nindent 12 }}
+            {{- include "langfuse.gatewayWebEnv" . | nindent 12 }}
             {{- $additionalEnv := concat (.Values.langfuse.additionalEnv | default list ) (.Values.langfuse.web.pod.additionalEnv | default list )}}
             {{- if not (include "langfuse.getEnvVar" (dict "env" $additionalEnv "name" "HOSTNAME")) }}
             - name: HOSTNAME
@@ -93,16 +98,18 @@ spec:
             - name: http
               containerPort: {{ .Values.langfuse.web.service.port }}
               protocol: TCP
-          {{- if .Values.langfuse.web.startupProbe.enabled }}
+          {{- with .Values.langfuse.web.startupProbe }}
+          {{- if .enabled }}
           startupProbe:
             httpGet:
-              path: {{ .Values.langfuse.web.startupProbe.path | default "/api/public/health" }}
+              path: {{ .path | default "/api/public/health" }}
               port: http
-            initialDelaySeconds: {{ .Values.langfuse.web.startupProbe.initialDelaySeconds | default 0 }}
-            periodSeconds: {{ .Values.langfuse.web.startupProbe.periodSeconds | default 10 }}
-            timeoutSeconds: {{ .Values.langfuse.web.startupProbe.timeoutSeconds | default 5 }}
-            successThreshold: {{ .Values.langfuse.web.startupProbe.successThreshold | default 1 }}
-            failureThreshold: {{ .Values.langfuse.web.startupProbe.failureThreshold | default 30 }}
+            initialDelaySeconds: {{ .initialDelaySeconds | default 0 }}
+            periodSeconds: {{ .periodSeconds | default 10 }}
+            timeoutSeconds: {{ .timeoutSeconds | default 5 }}
+            successThreshold: {{ .successThreshold | default 1 }}
+            failureThreshold: {{ .failureThreshold | default 30 }}
+          {{- end }}
           {{- end }}
           livenessProbe:
             httpGet:
@@ -149,6 +156,9 @@ spec:
       {{- with (coalesce .Values.langfuse.web.pod.topologySpreadConstraints .Values.langfuse.pod.topologySpreadConstraints) }}
       topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (coalesce .Values.langfuse.web.pod.priorityClassName .Values.langfuse.priorityClassName) }}
+      priorityClassName: {{ . | quote }}
       {{- end }}
       {{- with .Values.langfuse.dnsConfig }}
       dnsConfig:
