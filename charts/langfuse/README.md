@@ -295,7 +295,6 @@ Open source LLM engineering platform - LLM observability, metrics, evaluations, 
 | langfuse.web.startupProbe.initialDelaySeconds | int | `0` | Initial delay seconds for startupProbe. |
 | langfuse.web.startupProbe.path | string | `"/api/public/health"` | Path to check for startup. |
 | langfuse.web.startupProbe.periodSeconds | int | `10` | Period seconds for startupProbe. |
-| langfuse.web.startupProbe.successThreshold | int | `1` | Success threshold for startupProbe. |
 | langfuse.web.startupProbe.timeoutSeconds | int | `5` | Timeout seconds for startupProbe. |
 | langfuse.web.terminationGracePeriodSeconds | int | `nil` | Pod termination grace period in seconds, including preStop hooks. Leave null to use the Kubernetes default; 0 requests immediate termination. |
 | langfuse.web.vpa.controlledResources | list | `[]` | The resources to control for the langfuse web pods |
@@ -358,7 +357,6 @@ Open source LLM engineering platform - LLM observability, metrics, evaluations, 
 | langfuse.worker.startupProbe.initialDelaySeconds | int | `0` | Initial delay seconds for startupProbe. |
 | langfuse.worker.startupProbe.path | string | `"/api/health"` | Path to check for startup. |
 | langfuse.worker.startupProbe.periodSeconds | int | `10` | Period seconds for startupProbe. |
-| langfuse.worker.startupProbe.successThreshold | int | `1` | Success threshold for startupProbe. |
 | langfuse.worker.startupProbe.timeoutSeconds | int | `5` | Timeout seconds for startupProbe. |
 | langfuse.worker.terminationGracePeriodSeconds | int | `nil` | Pod termination grace period in seconds, including preStop hooks. Leave null to use the Kubernetes default; 0 requests immediate termination. |
 | langfuse.worker.vpa.controlledResources | list | `[]` | The resources to control for the langfuse worker pods |

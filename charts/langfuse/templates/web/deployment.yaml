@@ -107,7 +107,6 @@ spec:
             initialDelaySeconds: {{ .initialDelaySeconds | default 0 }}
             periodSeconds: {{ .periodSeconds | default 10 }}
             timeoutSeconds: {{ .timeoutSeconds | default 5 }}
-            successThreshold: {{ .successThreshold | default 1 }}
             failureThreshold: {{ .failureThreshold | default 30 }}
           {{- end }}
           {{- end }}

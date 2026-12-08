@@ -366,8 +366,6 @@ langfuse:
       timeoutSeconds: 5
       # -- Failure threshold for startupProbe. With the default periodSeconds this allows ~5 minutes for startup.
       failureThreshold: 30
-      # -- Success threshold for startupProbe.
-      successThreshold: 1
 
     # Pod Disruption Budget configuration for the web deployment
     pdb:
@@ -531,8 +529,6 @@ langfuse:
       timeoutSeconds: 5
       # -- Failure threshold for startupProbe. With the default periodSeconds this allows ~5 minutes for startup.
       failureThreshold: 30
-      # -- Success threshold for startupProbe.
-      successThreshold: 1
 
   # AI gateway configuration.
   #

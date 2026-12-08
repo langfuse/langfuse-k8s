@@ -60,14 +60,12 @@ tests:
       langfuse.web.startupProbe.periodSeconds: 5
       langfuse.web.startupProbe.timeoutSeconds: 3
       langfuse.web.startupProbe.failureThreshold: 60
-      langfuse.web.startupProbe.successThreshold: 1
       langfuse.worker.startupProbe.enabled: true
       langfuse.worker.startupProbe.path: /api/ready
       langfuse.worker.startupProbe.initialDelaySeconds: 10
       langfuse.worker.startupProbe.periodSeconds: 5
       langfuse.worker.startupProbe.timeoutSeconds: 4
       langfuse.worker.startupProbe.failureThreshold: 40
-      langfuse.worker.startupProbe.successThreshold: 1
     asserts:
       - equal:
           path: spec.template.spec.containers[0].startupProbe.httpGet.path
@@ -89,9 +87,8 @@ tests:
           path: spec.template.spec.containers[0].startupProbe.failureThreshold
           value: 60
         template: web/deployment.yaml
-      - equal:
+      - notExists:
           path: spec.template.spec.containers[0].startupProbe.successThreshold
-          value: 1
         template: web/deployment.yaml
       - equal:
           path: spec.template.spec.containers[0].startupProbe.httpGet.path
@@ -113,9 +110,8 @@ tests:
           path: spec.template.spec.containers[0].startupProbe.failureThreshold
           value: 40
         template: worker/deployment.yaml
-      - equal:
+      - notExists:
           path: spec.template.spec.containers[0].startupProbe.successThreshold
-          value: 1
         template: worker/deployment.yaml
 
   - it: should handle null startupProbe blocks safely
