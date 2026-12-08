@@ -1,6 +1,6 @@
 # langfuse
 
-![Version: 2.3.0](https://img.shields.io/badge/Version-2.3.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 4.83.0](https://img.shields.io/badge/AppVersion-4.83.0-informational?style=flat-square)
+![Version: 2.3.3](https://img.shields.io/badge/Version-2.3.3-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 4.94.0](https://img.shields.io/badge/AppVersion-4.94.0-informational?style=flat-square)
 
 Open source LLM engineering platform - LLM observability, metrics, evaluations, prompt management.
 
@@ -14,8 +14,8 @@ Open source LLM engineering platform - LLM observability, metrics, evaluations, 
 
 ## Source Code
 
-* <https://github.com/langfuse/langfuse>
 * <https://github.com/langfuse/langfuse-k8s>
+* <https://github.com/langfuse/langfuse>
 
 ## Requirements
 
@@ -34,6 +34,7 @@ Open source LLM engineering platform - LLM observability, metrics, evaluations, 
 | clickhouse.auth.password | string | `""` | Password Langfuse uses to authenticate to ClickHouse. Leave empty to have the chart generate one. |
 | clickhouse.auth.username | string | `"default"` | Username Langfuse uses to authenticate to ClickHouse. |
 | clickhouse.cluster.affinity | object | `{}` | Affinity rules for ClickHouse pods. |
+| clickhouse.cluster.annotations | object | `{}` | Annotations copied by the operator onto ClickHouse resources (`spec.annotations` on the ClickHouseCluster CR), including pods and Services (e.g. Datadog Autodiscovery). Empty by default so existing installs are unchanged. |
 | clickhouse.cluster.enabled | bool | `true` | Enable ON CLUSTER DDL in Langfuse (CLICKHOUSE_CLUSTER_ENABLED). Disable only for an external non-clustered ClickHouse. |
 | clickhouse.cluster.externalSecret.name | string | `""` | Name of an existing Secret in the release namespace. Leave empty to let the operator generate and own the Secret. It must contain `interserver-password`, `management-password`, `cluster-secret`, `keeper-identity` (format `clickhouse:<password>`), and `named-collections-key` on ClickHouse >= 25.12 (the default image); see the operator's [required keys](https://github.com/ClickHouse/clickhouse-operator/blob/v0.0.8/docs/guides/configuration.mdx#external-secret-required-keys). For existing installs, seed it from the operator-generated `<fullname>-clickhouse` Secret first, otherwise pods roll with a new keeper identity and fail with "Not authenticated". |
 | clickhouse.cluster.externalSecret.policy | string | `"Observe"` | Operator policy for the external Secret. `Observe` blocks reconciliation until every required key is present and never changes the Secret. `Manage` generates missing keys into the existing Secret. |
@@ -66,6 +67,7 @@ Open source LLM engineering platform - LLM observability, metrics, evaluations, 
 | clickhouse.host | string | `""` | ClickHouse hostname Langfuse connects to. Auto-set from the cluster Service when deploy is true; set explicitly for external ClickHouse. |
 | clickhouse.httpPort | int | `8123` | HTTP port Langfuse uses to talk to ClickHouse. |
 | clickhouse.keeper.affinity | object | `{}` | Affinity rules for Keeper pods. |
+| clickhouse.keeper.annotations | object | `{}` | Annotations copied by the operator onto Keeper resources (`spec.annotations` on the KeeperCluster CR), including pods and Services (e.g. Datadog Autodiscovery). Empty by default so existing installs are unchanged. |
 | clickhouse.keeper.clusterDomain | string | `"cluster.local"` | Kubernetes cluster domain suffix the operator uses to build in-cluster DNS names for Keeper pods (`spec.clusterDomain` on the KeeperCluster CR). Keep aligned with `clickhouse.clusterDomain`. |
 | clickhouse.keeper.enabled | bool | `true` | Deploy a KeeperCluster alongside ClickHouse. Must stay enabled while clickhouse.deploy is true — the ClickHouseCluster CRD requires a keeperClusterRef even for a single replica. Run ClickHouse externally (clickhouse.deploy=false + clickhouse.host) to avoid Keeper. |
 | clickhouse.keeper.image.pullSecrets | list | `[]` | Image pull secrets for Keeper pods (`spec.podTemplate.imagePullSecrets` on the KeeperCluster CR), e.g. `[{name: my-registry-secret}]`. Required when pulling from a private registry. |
@@ -335,6 +337,12 @@ Open source LLM engineering platform - LLM observability, metrics, evaluations, 
 | langfuse.worker.pod.priorityClassName | string | `nil` | PriorityClass for the worker pods. Overrides the global priorityClassName |
 | langfuse.worker.pod.tolerations | string | `nil` | Tolerations for the worker pods. Overrides the global tolerations |
 | langfuse.worker.pod.topologySpreadConstraints | string | `nil` | Topology spread constraints for the worker pods. Overrides the global topologySpreadConstraints |
+| langfuse.worker.readinessProbe.failureThreshold | int | `3` | Failure threshold for readinessProbe. |
+| langfuse.worker.readinessProbe.initialDelaySeconds | int | `20` | Initial delay seconds for readinessProbe. |
+| langfuse.worker.readinessProbe.path | string | `"/api/ready"` | Path to check for readiness. `/api/ready` checks Postgres and Redis connectivity and returns 503 after SIGTERM. |
+| langfuse.worker.readinessProbe.periodSeconds | int | `10` | Period seconds for readinessProbe. |
+| langfuse.worker.readinessProbe.successThreshold | int | `1` | Success threshold for readinessProbe. |
+| langfuse.worker.readinessProbe.timeoutSeconds | int | `5` | Timeout seconds for readinessProbe. |
 | langfuse.worker.replicas | string | `nil` | Number of replicas to use if HPA is not enabled. Defaults to the global replicas |
 | langfuse.worker.resources | object | `{}` | Resources for the langfuse worker pods. Defaults to the global resources |
 | langfuse.worker.revisionHistoryLimit | string | `nil` | Number of old ReplicaSets to retain to allow rollback. |
