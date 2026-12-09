@@ -491,12 +491,12 @@ if [ "$NEED_STORES" -eq 1 ] && hx status "$TARGET_RELEASE" -n "$NAMESPACE" >/dev
 fi
 
 if [ "$S3_ON" -eq 1 ]; then
-  if [ -z "$MC_IMAGE" ]; then
-    # Standalone MinIO is a Deployment, distributed MinIO a StatefulSet.
-    MC_IMAGE_PATH='{.spec.template.spec.containers[?(@.name=="minio")].image}'
-    MC_IMAGE=$(kx -n "$NAMESPACE" get deploy "${SRC_FULLNAME}-s3" -o jsonpath="$MC_IMAGE_PATH" 2>/dev/null \
-      || kx -n "$NAMESPACE" get sts "${SRC_FULLNAME}-s3" -o jsonpath="$MC_IMAGE_PATH" 2>/dev/null || true)
-  fi
+  # Standalone MinIO is a Deployment, distributed MinIO a StatefulSet.
+  V1_S3_JSON=$(kx -n "$NAMESPACE" get deploy "${SRC_FULLNAME}-s3" -o json 2>/dev/null \
+    || kx -n "$NAMESPACE" get sts "${SRC_FULLNAME}-s3" -o json 2>/dev/null || echo '{}')
+  [ -n "$MC_IMAGE" ] || MC_IMAGE=$(printf '%s' "$V1_S3_JSON" | jq -r '.spec.template.spec.containers[]? | select(.name == "minio") | .image')
+  # The mirror pod gets the v1 MinIO pull secrets, also when MC_IMAGE is set.
+  MC_OVERRIDES=$(printf '%s' "$V1_S3_JSON" | jq -c '{apiVersion: "v1", spec: {imagePullSecrets: (.spec.template.spec.imagePullSecrets // [])}}')
   [ -n "$MC_IMAGE" ] || die "could not read the MinIO image of ${SRC_FULLNAME}-s3 for the object-storage mirror. Set MC_IMAGE to an image that ships the MinIO client (mc), e.g. the bitnamilegacy/minio image your v1 release runs."
   log "object-storage mirror image: $MC_IMAGE"
 fi
@@ -771,7 +771,7 @@ ensure_mc_pod() {
   if kx -n "$NAMESPACE" get pod "$MC_POD" >/dev/null 2>&1; then
     return
   fi
-  kx -n "$NAMESPACE" run "$MC_POD" --restart=Never --image="$MC_IMAGE" --command -- sleep 86400
+  kx -n "$NAMESPACE" run "$MC_POD" --restart=Never --image="$MC_IMAGE" --overrides="$MC_OVERRIDES" --command -- sleep 86400
   kx -n "$NAMESPACE" wait pod "$MC_POD" --for=condition=Ready --timeout=180s
 }
 
