@@ -57,7 +57,7 @@ Options:
       --chart REF           Chart ref or path (default: local charts/langfuse or OCI)
       --chart-version VER   Chart version when using OCI (default: 2.0.0)
       --context NAME        kube-context passed to kubectl/helm
-      --image-tag TAG       Pin langfuse.image.tag (default: v1 values or Helm appVersion)
+      --image-tag TAG       Langfuse image tag; must match what v1 web/worker run (default: read from them)
   -y, --yes                 Do not prompt; run every remaining step
       --force               Continue after Postgres lag / readiness / queue-drain failures
       --dry-run             Preflight + plan + generate values; do not change the cluster
@@ -234,6 +234,22 @@ normalize_tag() {
   printf '%s\n' "$t"
 }
 
+# Image tag of a container in a v1 Deployment's pod template (the spec, not the
+# pods, so it also works while v1 is scaled to 0). Dies unless the image is
+# repo:x.y.z or repo:x.y.z@digest.
+v1_image_tag() {
+  local deploy=$1 container=$2 image tag
+  image=$(kx -n "$NAMESPACE" get deploy "$deploy" \
+    -o jsonpath="{.spec.template.spec.containers[?(@.name==\"$container\")].image}") \
+    || die "cannot read Deployment/$deploy to find the Langfuse version v1 runs"
+  tag=${image%%@*}
+  tag=${tag##*:}
+  case "$(normalize_tag "$tag")" in
+    [0-9]*.[0-9]*.[0-9]*) printf '%s\n' "$tag" ;;
+    *) die "container $container of Deployment/$deploy runs image '$image', which has no exact release tag (x.y.z). Pin v1 to its exact Langfuse version (langfuse.image.tag) and re-run." ;;
+  esac
+}
+
 fail_or_force() {
   if [ "$FORCE" -eq 1 ]; then
     warn "$* (--force: continuing)"
@@ -371,27 +387,34 @@ if [ -n "$SRC_APP" ] && [ "$SRC_APP" != "null" ]; then
   semver_ge "$SRC_APP" "3.224.1" || die "source appVersion $SRC_APP is below the minimum supported v3.224.1"
 fi
 
-VALUES_TAG=$(printf '%s' "$V1_JSON" | jq -r '.langfuse.web.image.tag // .langfuse.image.tag // empty')
-if [ -z "$IMAGE_TAG" ]; then
-  IMAGE_TAG=${VALUES_TAG:-$SRC_APP}
-fi
-[ -n "$IMAGE_TAG" ] && [ "$IMAGE_TAG" != "null" ] || die "could not determine Langfuse image tag. Set langfuse.image.tag in the values file or pass --image-tag (must match the running v1 app)."
-if [ -n "$VALUES_TAG" ] && [ "$(normalize_tag "$VALUES_TAG")" != "$(normalize_tag "$IMAGE_TAG")" ]; then
-  die "values langfuse.image.tag ($VALUES_TAG) does not match --image-tag ($IMAGE_TAG)"
-fi
-if [ -n "$SRC_APP" ] && [ "$SRC_APP" != "null" ] && [ "$(normalize_tag "$SRC_APP")" != "$(normalize_tag "$IMAGE_TAG")" ]; then
-  # Expected whenever v1 pinned an image tag newer than its chart appVersion;
-  # the VALUES_TAG consistency check above already guards real mismatches.
-  warn "Helm appVersion $SRC_APP differs from image tag $IMAGE_TAG; continuing with $IMAGE_TAG (the running v1 version wins)"
-fi
-log "pinning langfuse.image.tag=$IMAGE_TAG so v1 and v2 stay on the same application version"
-
 TARGET_RELEASE=${TARGET_RELEASE:-${SOURCE_RELEASE}-v2}
 SRC_FULLNAME=$(src_fullname_of "$SOURCE_RELEASE")
 TGT_FULLNAME=$(tgt_fullname_of "$TARGET_RELEASE")
 V2_WEB="${TGT_FULLNAME}-web"
 V2_WORKER="${TGT_FULLNAME}-worker"
 V1_INGRESS="$SRC_FULLNAME"
+
+# v2 must run exactly the Langfuse version v1 runs while data is copied:
+# Postgres logical replication does not copy DDL, and ch-online-sync.sh copies
+# ClickHouse rows with INSERT ... SELECT *. Neither the values file nor the Helm
+# appVersion sees tags set with --set or GitOps parameters, so read the v1
+# Deployments.
+V1_WEB_TAG=$(v1_image_tag "${SRC_FULLNAME}-web" langfuse-web)
+V1_WORKER_TAG=$(v1_image_tag "${SRC_FULLNAME}-worker" langfuse-worker)
+[ "$V1_WEB_TAG" = "$V1_WORKER_TAG" ] \
+  || die "v1 web runs $V1_WEB_TAG but v1 worker runs $V1_WORKER_TAG; put both on the same Langfuse version (helm upgrade $SOURCE_RELEASE) and re-run"
+[ -z "$IMAGE_TAG" ] || [ "$IMAGE_TAG" = "$V1_WEB_TAG" ] \
+  || die "--image-tag $IMAGE_TAG does not match the tag v1 runs ($V1_WEB_TAG); drop --image-tag, or upgrade v1 to $IMAGE_TAG first and re-run"
+IMAGE_TAG=$V1_WEB_TAG
+# Per-component tags are copied into the v2 values verbatim and override
+# langfuse.image.tag there, so every tag in the values file must equal it.
+VALUES_TAG=$(printf '%s' "$V1_JSON" | jq -r --arg t "$IMAGE_TAG" '
+  [.langfuse.image.tag, .langfuse.web.image.tag, .langfuse.worker.image.tag]
+  | map(select(. != null) | tostring | select(. != $t)) | first // empty')
+[ -z "$VALUES_TAG" ] \
+  || die "$VALUES_FILE sets a Langfuse image tag $VALUES_TAG, but v1 runs $IMAGE_TAG (set with --set or GitOps parameters?); set it to $IMAGE_TAG and re-run"
+semver_ge "$(normalize_tag "$IMAGE_TAG")" "3.224.1" || die "v1 runs Langfuse $IMAGE_TAG, below the minimum supported v3.224.1"
+log "pinning langfuse.image.tag=$IMAGE_TAG so v1 and v2 stay on the same application version"
 
 V1_PG_DB=$(printf '%s' "$V1_JSON" | jq -r '.postgresql.auth.database // "postgres_langfuse"')
 V1_PG_SECRET=$(printf '%s' "$V1_JSON" | jq -r '.postgresql.auth.existingSecret // empty')
