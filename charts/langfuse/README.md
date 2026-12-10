@@ -290,6 +290,12 @@ Open source LLM engineering platform - LLM observability, metrics, evaluations, 
 | langfuse.web.service.nodePort | string | `nil` | The node port to use for the langfuse web application |
 | langfuse.web.service.port | int | `3000` | The port to use for the langfuse web application |
 | langfuse.web.service.type | string | `"ClusterIP"` | The type of service to use for the langfuse web application |
+| langfuse.web.startupProbe.enabled | bool | `false` | Set to `true` to enable the startupProbe for the langfuse web pods. |
+| langfuse.web.startupProbe.failureThreshold | int | `30` | Failure threshold for startupProbe. With the default periodSeconds this allows ~5 minutes for startup. |
+| langfuse.web.startupProbe.initialDelaySeconds | int | `0` | Initial delay seconds for startupProbe. |
+| langfuse.web.startupProbe.path | string | `"/api/public/health"` | Path to check for startup. |
+| langfuse.web.startupProbe.periodSeconds | int | `10` | Period seconds for startupProbe. |
+| langfuse.web.startupProbe.timeoutSeconds | int | `5` | Timeout seconds for startupProbe. |
 | langfuse.web.terminationGracePeriodSeconds | int | `nil` | Pod termination grace period in seconds, including preStop hooks. Leave null to use the Kubernetes default; 0 requests immediate termination. |
 | langfuse.web.vpa.controlledResources | list | `[]` | The resources to control for the langfuse web pods |
 | langfuse.web.vpa.enabled | bool | `false` | Set to `true` to enable VPA for the langfuse web pods |
@@ -346,6 +352,12 @@ Open source LLM engineering platform - LLM observability, metrics, evaluations, 
 | langfuse.worker.replicas | string | `nil` | Number of replicas to use if HPA is not enabled. Defaults to the global replicas |
 | langfuse.worker.resources | object | `{}` | Resources for the langfuse worker pods. Defaults to the global resources |
 | langfuse.worker.revisionHistoryLimit | string | `nil` | Number of old ReplicaSets to retain to allow rollback. |
+| langfuse.worker.startupProbe.enabled | bool | `false` | Set to `true` to enable the startupProbe for the langfuse worker pods. |
+| langfuse.worker.startupProbe.failureThreshold | int | `30` | Failure threshold for startupProbe. With the default periodSeconds this allows ~5 minutes for startup. |
+| langfuse.worker.startupProbe.initialDelaySeconds | int | `0` | Initial delay seconds for startupProbe. |
+| langfuse.worker.startupProbe.path | string | `"/api/health"` | Path to check for startup. |
+| langfuse.worker.startupProbe.periodSeconds | int | `10` | Period seconds for startupProbe. |
+| langfuse.worker.startupProbe.timeoutSeconds | int | `5` | Timeout seconds for startupProbe. |
 | langfuse.worker.terminationGracePeriodSeconds | int | `nil` | Pod termination grace period in seconds, including preStop hooks. Leave null to use the Kubernetes default; 0 requests immediate termination. |
 | langfuse.worker.vpa.controlledResources | list | `[]` | The resources to control for the langfuse worker pods |
 | langfuse.worker.vpa.enabled | bool | `false` | Set to `true` to enable VPA for the langfuse worker pods |

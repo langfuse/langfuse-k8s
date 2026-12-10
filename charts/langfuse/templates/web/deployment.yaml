@@ -98,6 +98,18 @@ spec:
             - name: http
               containerPort: {{ .Values.langfuse.web.service.port }}
               protocol: TCP
+          {{- with .Values.langfuse.web.startupProbe }}
+          {{- if .enabled }}
+          startupProbe:
+            httpGet:
+              path: {{ .path | default "/api/public/health" }}
+              port: http
+            initialDelaySeconds: {{ .initialDelaySeconds | default 0 }}
+            periodSeconds: {{ .periodSeconds | default 10 }}
+            timeoutSeconds: {{ .timeoutSeconds | default 5 }}
+            failureThreshold: {{ .failureThreshold | default 30 }}
+          {{- end }}
+          {{- end }}
           livenessProbe:
             httpGet:
               path: {{ .Values.langfuse.web.livenessProbe.path | default "/api/public/health" }}
