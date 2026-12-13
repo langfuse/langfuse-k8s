@@ -1,0 +1,112 @@
+suite: test rendering of extra manifests
+templates:
+  - extra-manifests.yaml
+release:
+  name: lf
+  namespace: obs
+tests:
+  - it: should render nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should render plain map manifests unchanged
+    set:
+      extraManifests:
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: plain
+          data:
+            key: value
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: ConfigMap
+      - equal:
+          path: metadata.name
+          value: plain
+      - equal:
+          path: data.key
+          value: value
+
+  - it: should render template expressions in map manifests
+    set:
+      extraManifests:
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: '{{ include "langfuse.fullname" . }}-extra'
+            namespace: "{{ .Release.Namespace }}"
+          data:
+            port: "{{ .Values.redis.port }}"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: lf-langfuse-extra
+      - equal:
+          path: metadata.namespace
+          value: obs
+      - equal:
+          path: data.port
+          value: "6379"
+
+  - it: should render string manifests with block template expressions
+    set:
+      extraManifests:
+        - |
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: "{{ include "langfuse.fullname" . }}"
+            namespace: {{ $.Release.Namespace }}
+            labels:
+              {{- include "langfuse.labels" . | nindent 4 }}
+          type: Opaque
+          stringData:
+            redis-password: changeme
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Secret
+      - equal:
+          path: metadata.name
+          value: lf-langfuse
+      - equal:
+          path: metadata.namespace
+          value: obs
+      - equal:
+          path: metadata.labels["app.kubernetes.io/instance"]
+          value: lf
+      - equal:
+          path: metadata.labels["app.kubernetes.io/managed-by"]
+          value: Helm
+      - equal:
+          path: stringData.redis-password
+          value: changeme
+
+  - it: should render map and string manifests together
+    set:
+      extraManifests:
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: first
+        - |
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: {{ include "langfuse.fullname" . }}-second
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: first
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: lf-langfuse-second
+        documentIndex: 1

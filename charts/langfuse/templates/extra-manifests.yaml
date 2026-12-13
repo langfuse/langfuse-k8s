@@ -1,4 +1,8 @@
 {{- range .Values.extraManifests }}
 ---
-{{ toYaml . }}
+{{- if kindIs "string" . }}
+{{ tpl . $ }}
+{{- else }}
+{{ tpl (toYaml .) $ }}
+{{- end }}
 {{- end }}

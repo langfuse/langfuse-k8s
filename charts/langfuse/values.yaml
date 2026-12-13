@@ -1356,5 +1356,5 @@ s3:
         cpu: 500m
         memory: 1Gi
 
-# Additional manifests
+# -- Additional manifests to deploy with the release. Each entry is a manifest given as a YAML map or as a multi-line string, and is rendered with Helm's `tpl`, so it can use template expressions such as `{{ .Release.Namespace }}` or `{{ include "langfuse.fullname" . }}`. Use the string form when an expression produces YAML structure, such as labels added with `include` and `nindent`, since that is not valid YAML inside a map.
 extraManifests: []
