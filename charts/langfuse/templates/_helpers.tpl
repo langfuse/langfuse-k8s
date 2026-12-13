@@ -1186,3 +1186,146 @@ Common environment variables for all deployments
 {{ include "langfuse.s3Env" . }}
 {{ include "langfuse.aiFeaturesEnv" . }}
 {{- end -}}
+
+{{/*
+Environment of the langfuse web container
+*/}}
+{{- define "langfuse.web.containerEnv" -}}
+{{ include "langfuse.commonEnv" . }}
+- name: PORT
+  value: {{ .Values.langfuse.web.service.port | quote }}
+{{ include "langfuse.aiFeaturesMcpWebEnv" . }}
+{{ include "langfuse.gatewayWebEnv" . }}
+{{- $additionalEnv := concat (.Values.langfuse.additionalEnv | default list) (.Values.langfuse.web.pod.additionalEnv | default list) }}
+{{- if not (include "langfuse.getEnvVar" (dict "env" $additionalEnv "name" "HOSTNAME")) }}
+- name: HOSTNAME
+  value: "0.0.0.0"
+{{- end }}
+{{- with $additionalEnv }}
+{{ toYaml . }}
+{{- end }}
+{{- end -}}
+
+{{/*
+Environment of the langfuse worker container
+*/}}
+{{- define "langfuse.worker.containerEnv" -}}
+{{ include "langfuse.commonEnv" . }}
+{{ include "langfuse.agentSandboxEnv" . }}
+{{ include "langfuse.aiFeaturesMcpWorkerEnv" . }}
+{{- $additionalEnv := concat (.Values.langfuse.additionalEnv | default list) (.Values.langfuse.worker.pod.additionalEnv | default list) }}
+{{- if not (include "langfuse.getEnvVar" (dict "env" $additionalEnv "name" "HOSTNAME")) }}
+- name: HOSTNAME
+  value: "0.0.0.0"
+{{- end }}
+{{- with $additionalEnv }}
+{{ toYaml . }}
+{{- end }}
+{{- end -}}
+
+{{/*
+langfuse.secretFiles: turn a rendered container env list into
+  env:     the env list without secretKeyRef entries, plus the loader settings
+  sources: projected volume sources, one file per converted variable
+Every secretKeyRef variable becomes a file named after the variable. Later
+entries with the same name win, as they do for container env. Plain values
+that reference a converted variable as $(NAME) are escaped so the kubelet
+leaves them alone, and the loader expands them after reading the files.
+*/}}
+{{- define "langfuse.secretFiles.convert" -}}
+{{- $order := list -}}
+{{- $entries := dict -}}
+{{- $files := dict -}}
+{{- $expand := list -}}
+{{- range $entry := fromYamlArray .env -}}
+{{- $name := $entry.name -}}
+{{- $ref := dig "valueFrom" "secretKeyRef" dict $entry -}}
+{{- $order = append $order $name -}}
+{{- if $ref -}}
+{{- $item := dict "secret" (dict "name" $ref.name "items" (list (dict "key" $ref.key "path" $name))) -}}
+{{- if $ref.optional -}}
+{{- $_ := set $item.secret "optional" true -}}
+{{- end -}}
+{{- $_ := set $files $name $item -}}
+{{- $_ := unset $entries $name -}}
+{{- else -}}
+{{- $_ := unset $files $name -}}
+{{- if and (kindIs "string" $entry.value) (contains "$(" $entry.value) -}}
+{{- $value := $entry.value -}}
+{{- range $reference := regexFindAll "\\$\\([A-Za-z_][A-Za-z0-9_]*\\)" $entry.value -1 | uniq -}}
+{{- if hasKey $files (trimSuffix ")" (trimPrefix "$(" $reference)) -}}
+{{- $value = replace $reference (printf "$%s" $reference) $value -}}
+{{- end -}}
+{{- end -}}
+{{- if ne $value $entry.value -}}
+{{- $entry = merge (dict "value" $value) (omit $entry "value") -}}
+{{- $expand = append $expand $name -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set $entries $name $entry -}}
+{{- end -}}
+{{- end -}}
+{{- $env := list -}}
+{{- $sources := list -}}
+{{- $seen := dict -}}
+{{- range $name := $order -}}
+{{- if not (hasKey $seen $name) -}}
+{{- $_ := set $seen $name true -}}
+{{- if hasKey $files $name -}}
+{{- $sources = append $sources (get $files $name) -}}
+{{- else if hasKey $entries $name -}}
+{{- $env = append $env (get $entries $name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $env = append $env (dict "name" "LANGFUSE_SECRET_FILES_DIR" "value" .mountPath) -}}
+{{- with $expand | uniq -}}
+{{- $env = append $env (dict "name" "LANGFUSE_SECRET_FILES_EXPAND" "value" (join " " .)) -}}
+{{- end -}}
+{{- toYaml (dict "env" $env "sources" $sources) -}}
+{{- end -}}
+
+{{/*
+langfuse.secretFiles: shell loader run by dumb-init in place of the image
+entrypoint. It exports every file in $LANGFUSE_SECRET_FILES_DIR as the
+variable it is named after (keeping the exact file contents), expands
+$(NAME) references in the variables listed in $LANGFUSE_SECRET_FILES_EXPAND,
+and then execs its arguments (the image's entrypoint.sh and start command).
+*/}}
+{{- define "langfuse.secretFiles.script" -}}
+set -e
+names=""
+if [ -n "${LANGFUSE_SECRET_FILES_DIR:-}" ] && [ -d "$LANGFUSE_SECRET_FILES_DIR" ]; then
+  for file in "$LANGFUSE_SECRET_FILES_DIR"/*; do
+    [ -f "$file" ] || continue
+    name="${file##*/}"
+    case "$name" in
+      [!A-Za-z_]* | *[!A-Za-z0-9_]*) continue ;;
+    esac
+    value="$(cat "$file"; printf x)"
+    export "$name=${value%x}"
+    names="$names $name"
+  done
+fi
+for target in ${LANGFUSE_SECRET_FILES_EXPAND:-}; do
+  eval "text=\${$target-}"
+  for name in $names; do
+    eval "value=\${$name}"
+    needle="\$($name)"
+    result=""
+    while :; do
+      case "$text" in
+        *"$needle"*)
+          result="$result${text%%"$needle"*}$value"
+          text="${text#*"$needle"}"
+          ;;
+        *) break ;;
+      esac
+    done
+    text="$result$text"
+  done
+  export "$target=$text"
+done
+unset LANGFUSE_SECRET_FILES_DIR LANGFUSE_SECRET_FILES_EXPAND
+exec "$@"
+{{- end -}}
