@@ -13,6 +13,16 @@ spec:
   {{- /* Required by the CRD — a keeper-less deploy is rejected in validations.yaml */}}
   keeperClusterRef:
     name: {{ include "langfuse.fullname" . }}
+  {{- with .Values.clickhouse.cluster.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- $ext := .Values.clickhouse.cluster.externalSecret | default dict }}
+  {{- with $ext.name }}
+  externalSecret:
+    name: {{ . | quote }}
+    policy: {{ $ext.policy | default "Observe" | quote }}
+  {{- end }}
   dataVolumeClaimSpec:
     accessModes:
       {{- toYaml .Values.clickhouse.cluster.storage.accessModes | nindent 6 }}
@@ -24,14 +34,37 @@ spec:
         storage: {{ .Values.clickhouse.cluster.storage.size | quote }}
   containerTemplate:
     image:
-      repository: {{ .Values.clickhouse.cluster.image.repository | quote }}
+      repository: {{ include "langfuse.imageRepository" (list $ .Values.clickhouse.cluster.image) | quote }}
       tag: {{ .Values.clickhouse.cluster.image.tag | quote }}
     {{- with .Values.clickhouse.cluster.resources }}
     resources:
       {{- toYaml . | nindent 6 }}
     {{- end }}
-  {{- if or .Values.clickhouse.cluster.image.pullSecrets .Values.clickhouse.cluster.nodeSelector .Values.clickhouse.cluster.tolerations .Values.clickhouse.cluster.affinity .Values.clickhouse.cluster.priorityClassName }}
+    {{- with .Values.clickhouse.cluster.livenessProbe }}
+    livenessProbe:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.clickhouse.cluster.readinessProbe }}
+    readinessProbe:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.clickhouse.cluster.startupProbe }}
+    startupProbe:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.clickhouse.cluster.securityContext }}
+    securityContext:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+  {{- with .Values.clickhouse.cluster.labels }}
+  labels:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- if or .Values.clickhouse.cluster.image.pullSecrets .Values.clickhouse.cluster.nodeSelector .Values.clickhouse.cluster.tolerations .Values.clickhouse.cluster.affinity .Values.clickhouse.cluster.priorityClassName .Values.clickhouse.cluster.serviceAccountName .Values.clickhouse.cluster.podSecurityContext }}
   podTemplate:
+    {{- with .Values.clickhouse.cluster.serviceAccountName }}
+    serviceAccountName: {{ . | quote }}
+    {{- end }}
     {{- with .Values.clickhouse.cluster.image.pullSecrets }}
     imagePullSecrets:
       {{- toYaml . | nindent 6 }}
@@ -50,6 +83,10 @@ spec:
     {{- end }}
     {{- with .Values.clickhouse.cluster.priorityClassName }}
     priorityClassName: {{ . | quote }}
+    {{- end }}
+    {{- with .Values.clickhouse.cluster.podSecurityContext }}
+    securityContext:
+      {{- toYaml . | nindent 6 }}
     {{- end }}
   {{- end }}
   settings:

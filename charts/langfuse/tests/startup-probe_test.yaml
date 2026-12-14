@@ -1,0 +1,129 @@
+suite: test startupProbe configuration
+templates:
+  - web/deployment.yaml
+  - worker/deployment.yaml
+tests:
+  - it: should not render a startupProbe by default
+    values:
+      - ../values.lint.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+        template: web/deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+        template: worker/deployment.yaml
+
+  - it: should render the web startupProbe when enabled
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse.web.startupProbe.enabled: true
+    asserts:
+      - exists:
+          path: spec.template.spec.containers[0].startupProbe
+        template: web/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /api/public/health
+        template: web/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 30
+        template: web/deployment.yaml
+
+  - it: should render the worker startupProbe when enabled
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse.worker.startupProbe.enabled: true
+    asserts:
+      - exists:
+          path: spec.template.spec.containers[0].startupProbe
+        template: worker/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /api/health
+        template: worker/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 30
+        template: worker/deployment.yaml
+
+  - it: should allow overriding startupProbe path and timing parameters
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse.web.startupProbe.enabled: true
+      langfuse.web.startupProbe.path: /api/public/ready
+      langfuse.web.startupProbe.initialDelaySeconds: 15
+      langfuse.web.startupProbe.periodSeconds: 5
+      langfuse.web.startupProbe.timeoutSeconds: 3
+      langfuse.web.startupProbe.failureThreshold: 60
+      langfuse.worker.startupProbe.enabled: true
+      langfuse.worker.startupProbe.path: /api/ready
+      langfuse.worker.startupProbe.initialDelaySeconds: 10
+      langfuse.worker.startupProbe.periodSeconds: 5
+      langfuse.worker.startupProbe.timeoutSeconds: 4
+      langfuse.worker.startupProbe.failureThreshold: 40
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /api/public/ready
+        template: web/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.initialDelaySeconds
+          value: 15
+        template: web/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.periodSeconds
+          value: 5
+        template: web/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.timeoutSeconds
+          value: 3
+        template: web/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 60
+        template: web/deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe.successThreshold
+        template: web/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /api/ready
+        template: worker/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.initialDelaySeconds
+          value: 10
+        template: worker/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.periodSeconds
+          value: 5
+        template: worker/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.timeoutSeconds
+          value: 4
+        template: worker/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 40
+        template: worker/deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe.successThreshold
+        template: worker/deployment.yaml
+
+  - it: should handle null startupProbe blocks safely
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse.web.startupProbe: null
+      langfuse.worker.startupProbe: null
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+        template: web/deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+        template: worker/deployment.yaml
