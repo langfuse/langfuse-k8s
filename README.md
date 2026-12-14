@@ -80,7 +80,7 @@ kubectl wait --for=condition=Established \
 
 # 2. clickhouse-operator
 helm install clickhouse-operator oci://ghcr.io/clickhouse/clickhouse-operator-helm \
-  --version 0.0.8 \
+  --version 0.0.9 \
   --namespace clickhouse-operator --create-namespace
 
 kubectl wait --for=condition=Established \
@@ -131,7 +131,7 @@ The ClickHouse operator is installed separately, so upgrade it on its own when t
 
 ```bash
 helm upgrade clickhouse-operator oci://ghcr.io/clickhouse/clickhouse-operator-helm \
-  --version 0.0.8 \
+  --version 0.0.9 \
   --namespace clickhouse-operator
 ```
 
