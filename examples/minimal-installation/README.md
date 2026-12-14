@@ -26,7 +26,7 @@ kubectl wait --for=condition=Established \
 
 ```bash
 helm install clickhouse-operator oci://ghcr.io/clickhouse/clickhouse-operator-helm \
-  --version 0.0.8 \
+  --version 0.0.9 \
   --namespace clickhouse-operator --create-namespace
 
 kubectl wait --for=condition=Established \
