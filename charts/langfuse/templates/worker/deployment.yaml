@@ -57,9 +57,60 @@ spec:
       automountServiceAccountToken: {{ .Values.langfuse.serviceAccount.automountServiceAccountToken }}
       securityContext:
         {{- toYaml .Values.langfuse.podSecurityContext | nindent 8 }}
-      {{- if .Values.langfuse.extraInitContainers }}
+      {{- if or .Values.langfuse.extraInitContainers .Values.langfuse.worker.waitForWeb.enabled }}
       initContainers:
-        {{- toYaml .Values.langfuse.extraInitContainers | nindent 8 }}
+        {{- with .Values.langfuse.extraInitContainers }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if .Values.langfuse.worker.waitForWeb.enabled }}
+        # Waits until the web Service answers with this image's version: web joins its
+        # Service only once ready, after it applied the migrations this worker needs.
+        - name: wait-for-web
+          securityContext:
+            {{- toYaml .Values.langfuse.securityContext | nindent 12 }}
+          image: "{{ include "langfuse.imageRepository" (list $ .Values.langfuse.worker.image) }}:{{ coalesce .Values.langfuse.worker.image.tag .Values.langfuse.image.tag .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.langfuse.worker.image.pullPolicy | default .Values.langfuse.image.pullPolicy }}
+          env:
+            - name: WEB_HEALTH_URL
+              value: "http://{{ include "langfuse.fullname" . }}-web:{{ .Values.langfuse.web.service.externalPort | default .Values.langfuse.web.service.port }}/api/public/health"
+          command:
+            - node
+            - -e
+            - |
+              const http = require("node:http");
+              const want = require("/app/worker/package.json").version;
+              const url = process.env.WEB_HEALTH_URL;
+              const start = Date.now();
+              let last;
+              // A new connection for every check (agent: false): a kept-alive one stays on the
+              // pod it first reached, and a draining old web pod keeps answering on it.
+              const check = () => new Promise((resolve) => {
+                const req = http.get(url, { agent: false, timeout: 5000 }, (res) => {
+                  let body = "";
+                  res.setEncoding("utf8");
+                  res.on("data", (chunk) => (body += chunk));
+                  res.on("end", () => {
+                    try { resolve(JSON.parse(body).version); } catch { resolve(`HTTP ${res.statusCode}`); }
+                  });
+                });
+                req.on("timeout", () => req.destroy(new Error("timeout")));
+                req.on("error", (e) => resolve(`no answer (${e.code ?? e.message})`));
+              });
+              (async () => {
+                for (;;) {
+                  const seen = await check();
+                  if (seen === want) {
+                    console.log(`web ${want} is serving after ${Math.round((Date.now() - start) / 1000)} s; starting the worker`);
+                    return;
+                  }
+                  if (seen !== last) console.log(`waiting for web ${want}; web answers: ${seen}`);
+                  last = seen;
+                  await new Promise((r) => setTimeout(r, 2000));
+                }
+              })();
+          resources:
+            {{- toYaml .Values.langfuse.worker.waitForWeb.resources | nindent 12 }}
+        {{- end }}
       {{- end }}
       {{- if .Values.langfuse.extraVolumes }}
       volumes:

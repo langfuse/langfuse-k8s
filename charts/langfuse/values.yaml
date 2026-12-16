@@ -530,6 +530,21 @@ langfuse:
       # -- Failure threshold for startupProbe. With the default periodSeconds this allows ~5 minutes for startup.
       failureThreshold: 30
 
+    waitForWeb:
+      # -- Hold a new worker pod in an init container until the web Service answers with the
+      # worker's own version. Only web applies the Postgres and ClickHouse migrations (at its
+      # start, before it becomes ready), so without this a new worker can run against the old
+      # schema for as long as web takes to migrate. Web and worker must run the same version.
+      enabled: false
+      # -- Resources of the init container (it runs the worker image, so it needs no extra pull).
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 200m
+          memory: 128Mi
+
   # AI gateway configuration.
   #
   # BETA: `langfuse.gateway.*` values are excluded from the chart's SemVer guarantees and may change in minor releases.

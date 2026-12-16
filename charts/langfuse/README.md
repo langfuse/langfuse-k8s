@@ -364,6 +364,8 @@ Open source LLM engineering platform - LLM observability, metrics, evaluations, 
 | langfuse.worker.vpa.maxAllowed | object | `{}` | The maximum allowed resources for the langfuse worker pods |
 | langfuse.worker.vpa.minAllowed | object | `{}` | The minimum allowed resources for the langfuse worker pods |
 | langfuse.worker.vpa.updatePolicy.updateMode | string | `"Auto"` | The update policy mode for the langfuse worker pods |
+| langfuse.worker.waitForWeb.enabled | bool | `false` | Hold a new worker pod in an init container until the web Service answers with the worker's own version. Only web applies the Postgres and ClickHouse migrations (at its start, before it becomes ready), so without this a new worker can run against the old schema for as long as web takes to migrate. Web and worker must run the same version. |
+| langfuse.worker.waitForWeb.resources | object | `{"limits":{"cpu":"200m","memory":"128Mi"},"requests":{"cpu":"10m","memory":"32Mi"}}` | Resources of the init container (it runs the worker image, so it needs no extra pull). |
 | nameOverride | string | `""` | Override the name for the selector labels, defaults to the chart name |
 | postgresql.affinity | object | `{}` |  |
 | postgresql.args | string | `""` | Additional database connection arguments |

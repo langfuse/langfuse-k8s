@@ -1,0 +1,98 @@
+suite: test worker waitForWeb init container
+templates:
+  - worker/deployment.yaml
+  - web/deployment.yaml
+release:
+  name: langfuse
+tests:
+  - it: should not render the init container by default
+    values:
+      - ../values.lint.yaml
+    template: worker/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers
+
+  - it: should render the init container with the worker image when enabled
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse.image.tag: "9.9.9"
+      langfuse.worker.waitForWeb.enabled: true
+    template: worker/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: wait-for-web
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].image
+          pattern: langfuse-worker:9\.9\.9$
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: langfuse-worker:9\.9\.9$
+      - equal:
+          path: spec.template.spec.initContainers[0].command[0]
+          value: node
+      - equal:
+          path: spec.template.spec.initContainers[0].env[0]
+          value:
+            name: WEB_HEALTH_URL
+            value: http://langfuse-web:3000/api/public/health
+      - equal:
+          path: spec.template.spec.initContainers[0].resources.requests.memory
+          value: 32Mi
+
+  - it: should follow a worker-specific image tag
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse.image.tag: "9.9.9"
+      langfuse.worker.image.tag: "9.9.8"
+      langfuse.worker.waitForWeb.enabled: true
+    template: worker/deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].image
+          pattern: langfuse-worker:9\.9\.8$
+
+  - it: should use the web Service port
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse.web.service.port: 8080
+      langfuse.worker.waitForWeb.enabled: true
+    template: worker/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].env[0].value
+          value: http://langfuse-web:8080/api/public/health
+
+  - it: should run after extraInitContainers
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse.worker.waitForWeb.enabled: true
+      langfuse.extraInitContainers:
+        - name: wait-for-postgres
+          image: postgres:18
+    template: worker/deployment.yaml
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.initContainers
+          count: 2
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: wait-for-postgres
+      - equal:
+          path: spec.template.spec.initContainers[1].name
+          value: wait-for-web
+
+  - it: should not add the init container to web
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse.worker.waitForWeb.enabled: true
+    template: web/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers
