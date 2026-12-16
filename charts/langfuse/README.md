@@ -94,7 +94,7 @@ Open source LLM engineering platform - LLM observability, metrics, evaluations, 
 | clickhouse.migration.ssl | bool | `false` | Use SSL for ClickHouse schema migrations. |
 | clickhouse.migration.url | string | `""` | ClickHouse migration URL (native TCP). Leave empty to derive from host/port when deploy is true. |
 | clickhouse.nativePort | int | `9000` | Native TCP port Langfuse uses to talk to ClickHouse. |
-| extraManifests | list | `[]` |  |
+| extraManifests | list | `[]` | Additional manifests to deploy with the release. Each entry is a manifest given as a YAML map or as a multi-line string, and is rendered with Helm's `tpl`, so it can use template expressions such as `{{ .Release.Namespace }}` or `{{ include "langfuse.fullname" . }}`. Use the string form when an expression produces YAML structure, such as labels added with `include` and `nindent`, since that is not valid YAML inside a map. |
 | fullnameOverride | string | `""` | Override the full name of the deployed resources, defaults to a combination of the release name and the name for the selector labels |
 | global.imageRegistry | string | `""` | Registry for all images, taking precedence over each `image.registry`. Langfuse and ClickHouse repositories that already include a registry are used as is. Not honored by the bundled Postgres; set `postgresql.image.registry` too. Langfuse and ClickHouse don't use `global.imagePullSecrets`; set `langfuse.image.pullSecrets` and `clickhouse.*.image.pullSecrets`. |
 | langfuse.additionalEnv | list | `[]` | List of additional environment variables to be added to all langfuse deployments. See [documentation](https://langfuse.com/docs/deployment/self-host#configuring-environment-variables) for details. |
