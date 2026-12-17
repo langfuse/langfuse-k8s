@@ -219,6 +219,12 @@ kubectl -n langfuse scale deploy/langfuse-web --replicas=0
 kubectl -n langfuse scale deploy/langfuse-worker --replicas=0
 ```
 
+The queues are drained when every `<prefix>:<queue>:wait` and `:active` list is empty and each
+`:delayed` set holds only `repeat:…` entries, the next runs of repeatable jobs. `<prefix>` is the
+worker's `REDIS_KEY_PREFIX`, or `bull`. A failed Redis read counts as not drained. If the queues
+don't drain within `--worker-drain-seconds`, or the script is interrupted or fails while waiting,
+it scales v1 web back up and stops.
+
 1. **Postgres** — confirm `lag_bytes=0`, then `DROP SUBSCRIPTION lf_sub;` on v2.
 2. **Object storage** — final `mc mirror` (no `--watch`).
 3. **ClickHouse** — `./ch-online-sync.sh --final`.
