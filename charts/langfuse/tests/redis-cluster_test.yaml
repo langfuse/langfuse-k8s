@@ -675,3 +675,16 @@ tests:
             name: REDIS_USERNAME
             value: "langfuse"
         template: web/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            value: "from-additional-env"
+          count: 1
+        template: worker/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            value: "langfuse"
+        template: worker/deployment.yaml
