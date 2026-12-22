@@ -376,6 +376,17 @@ langfuse:
       # -- Maximum number of unavailable pods during disruptions. Cannot be set simultaneously with minAvailable. Defaults to 1 if neither is set.
       maxUnavailable: ""
 
+    # -- NetworkPolicy for the langfuse web pods. Accepts `ingress` and `egress` rule lists, passed through as written; the pod selector and `policyTypes` are set by the chart. A direction that is not set stays unrestricted, an empty list denies all its traffic. No policy is created when empty.
+    networkPolicy: {}
+    #  ingress:
+    #    - from:
+    #        - namespaceSelector:
+    #            matchLabels:
+    #              kubernetes.io/metadata.name: my-app
+    #      ports:
+    #        - port: 3000
+    #          protocol: TCP
+
   # Worker deployment configuration
   worker:
     # -- (int) Pod termination grace period in seconds, including preStop hooks. Leave null to use the Kubernetes default; 0 requests immediate termination.
@@ -486,6 +497,9 @@ langfuse:
       minAvailable: ""
       # -- Maximum number of unavailable pods during disruptions. Cannot be set simultaneously with minAvailable. Defaults to 1 if neither is set.
       maxUnavailable: ""
+
+    # -- NetworkPolicy for the langfuse worker pods. Accepts `ingress` and `egress` rule lists, passed through as written; the pod selector and `policyTypes` are set by the chart. A direction that is not set stays unrestricted, an empty list denies all its traffic. No policy is created when empty.
+    networkPolicy: {}
 
     livenessProbe:
       # -- Path to check for liveness. Append `?failIfQueueConsumptionStuck=true` to make the probe fail when the worker has stopped consuming all BullMQ queues.
