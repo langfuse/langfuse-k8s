@@ -395,6 +395,18 @@ true
 {{- end -}}
 
 {{/*
+REDIS_USERNAME for Redis Cluster and Sentinel. Standalone mode has it in REDIS_CONNECTION_STRING.
+"default" is left out so that Langfuse sends AUTH <password>, which servers without ACLs accept too.
+*/}}
+{{- define "langfuse.redisUsernameEnv" -}}
+{{- $username := .Values.redis.auth.username -}}
+{{- if and $username (ne $username "default") (not (include "langfuse.hasEnvVar" (dict "env" .Values.langfuse.additionalEnv "name" "REDIS_USERNAME"))) }}
+- name: REDIS_USERNAME
+  value: {{ $username | quote }}
+{{- end }}
+{{- end -}}
+
+{{/*
     Redis related configurations by environment variables
     Compare with https://langfuse.com/self-hosting/configuration#environment-variables
 */}}
@@ -421,6 +433,7 @@ true
   value: "true"
 - name: REDIS_CLUSTER_NODES
   value: {{ join "," .Values.redis.cluster.nodes | quote }}
+{{- include "langfuse.redisUsernameEnv" . }}
 {{- if or .Values.redis.auth.existingSecret .Values.redis.auth.password }}
 - name: REDIS_AUTH
   value: "$(REDIS_PASSWORD)"
@@ -465,6 +478,7 @@ true
   value: {{ .Values.redis.sentinel.password | quote }}
 {{- end }}
 {{- end }}
+{{- include "langfuse.redisUsernameEnv" . }}
 {{- if or .Values.redis.auth.existingSecret .Values.redis.auth.password }}
 - name: REDIS_AUTH
   value: "$(REDIS_PASSWORD)"
