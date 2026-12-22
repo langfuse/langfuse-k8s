@@ -83,6 +83,15 @@ what you are doing.
     {{- fail "s3.auth.existingSecret suppresses the chart-managed langfuse-s3-auth Secret, but the SeaweedFS sub-chart still mounts it as its IAM config. Also point s3.allInOne.s3.existingConfigSecret at a Secret with a seaweedfs_s3_config key matching your credentials (see examples/minimal-installation), or unset s3.auth.existingSecret to let the chart manage credentials." -}}
 {{- end -}}
 
+# Validate network policy settings
+{{- range $component := list "web" "worker" -}}
+{{- range $key, $_ := (index $.Values.langfuse $component).networkPolicy -}}
+{{- if not (has $key (list "ingress" "egress")) -}}
+    {{- fail (printf "langfuse.%s.networkPolicy.%s is not supported: only ingress and egress can be set, the chart sets the pod selector and policyTypes." $component $key) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 # Validate auth providers settings
 {{- if and (hasKey .Values.langfuse "auth") (hasKey .Values.langfuse.auth "providers") }}
 {{- range $providerName, $provider := .Values.langfuse.auth.providers -}}
