@@ -548,3 +548,143 @@ tests:
             name: REDIS_PASSWORD
             value: "testPassword123"
         template: web/deployment.yaml
+
+  - it: should set REDIS_USERNAME in cluster mode for a non-default user
+    values:
+      - ../values.lint.yaml
+    set:
+      redis.deploy: false
+      redis.cluster.enabled: true
+      redis.cluster.nodes:
+        - "redis-1:6379"
+        - "redis-2:6379"
+      redis.auth.username: "langfuse"
+      redis.auth.password: "testPassword123"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            value: "langfuse"
+        template: web/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            value: "langfuse"
+        template: worker/deployment.yaml
+
+  - it: should set REDIS_USERNAME in sentinel mode for a non-default user
+    values:
+      - ../values.lint.yaml
+    set:
+      redis.deploy: false
+      redis.sentinel.enabled: true
+      redis.sentinel.masterName: "mymaster"
+      redis.sentinel.nodes: "sentinel-1:26379,sentinel-2:26379"
+      redis.auth.username: "langfuse"
+      redis.auth.password: "testPassword123"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            value: "langfuse"
+        template: web/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            value: "langfuse"
+        template: worker/deployment.yaml
+
+  - it: should not set REDIS_USERNAME in cluster mode for the default user
+    values:
+      - ../values.lint.yaml
+    set:
+      redis.deploy: false
+      redis.cluster.enabled: true
+      redis.cluster.nodes:
+        - "redis-1:6379"
+        - "redis-2:6379"
+      redis.auth.username: "default"
+      redis.auth.password: "testPassword123"
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+          any: true
+        template: web/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+          any: true
+        template: worker/deployment.yaml
+
+  - it: should not set REDIS_USERNAME in sentinel mode for the default user
+    values:
+      - ../values.lint.yaml
+    set:
+      redis.deploy: false
+      redis.sentinel.enabled: true
+      redis.sentinel.masterName: "mymaster"
+      redis.sentinel.nodes: "sentinel-1:26379,sentinel-2:26379"
+      redis.auth.username: "default"
+      redis.auth.password: "testPassword123"
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+          any: true
+        template: web/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+          any: true
+        template: worker/deployment.yaml
+
+  - it: should not duplicate REDIS_USERNAME when it is in additionalEnv
+    values:
+      - ../values.lint.yaml
+    set:
+      redis.deploy: false
+      redis.cluster.enabled: true
+      redis.cluster.nodes:
+        - "redis-1:6379"
+        - "redis-2:6379"
+      redis.auth.username: "langfuse"
+      redis.auth.password: "testPassword123"
+      langfuse.additionalEnv:
+        - name: REDIS_USERNAME
+          value: "from-additional-env"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            value: "from-additional-env"
+          count: 1
+        template: web/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            value: "langfuse"
+        template: web/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            value: "from-additional-env"
+          count: 1
+        template: worker/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            value: "langfuse"
+        template: worker/deployment.yaml
