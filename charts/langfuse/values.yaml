@@ -111,8 +111,15 @@ langfuse:
 
   # -- Pod security context for all langfuse deployments
   podSecurityContext: {}
-  # -- Security context for all langfuse deployments
-  securityContext: {}
+  # -- Security context for the web, worker and gateway containers. The defaults meet the Kubernetes Pod Security `restricted` profile and do not apply to `extraContainers` or `extraInitContainers`. `runAsNonRoot` needs an image that runs as a numeric user: the web and worker images do from Langfuse 4.55.0; for older images set `runAsUser: 1001`. Your values are merged with these defaults, so set a key to `null` to remove it.
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
   # -- Node selector for all langfuse deployments
   nodeSelector: {}
   # -- Tolerations for all langfuse deployments
