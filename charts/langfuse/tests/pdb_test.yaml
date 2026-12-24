@@ -1,0 +1,71 @@
+suite: test PodDisruptionBudget limits
+templates:
+  - web/pdb.yaml
+  - worker/pdb.yaml
+  - gateway/pdb.yaml
+tests:
+  - it: defaults to maxUnavailable 1 when neither limit is set
+    values:
+      - ../values.lint.yaml
+    asserts:
+      - equal:
+          path: spec.maxUnavailable
+          value: 1
+        template: web/pdb.yaml
+      - equal:
+          path: spec.maxUnavailable
+          value: 1
+        template: worker/pdb.yaml
+
+  - it: keeps an explicit zero for maxUnavailable
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse.gateway.enabled: true
+      langfuse.web.pdb.maxUnavailable: 0
+      langfuse.worker.pdb.maxUnavailable: 0
+      langfuse.gateway.pdb.maxUnavailable: 0
+    asserts:
+      - equal:
+          path: spec.maxUnavailable
+          value: 0
+        template: web/pdb.yaml
+      - equal:
+          path: spec.maxUnavailable
+          value: 0
+        template: worker/pdb.yaml
+      - equal:
+          path: spec.maxUnavailable
+          value: 0
+        template: gateway/pdb.yaml
+
+  - it: keeps an explicit zero for minAvailable
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse.gateway.enabled: true
+      langfuse.web.pdb.minAvailable: 0
+      langfuse.worker.pdb.minAvailable: 0
+      langfuse.gateway.pdb.minAvailable: 0
+    asserts:
+      - equal:
+          path: spec.minAvailable
+          value: 0
+        template: web/pdb.yaml
+      - notExists:
+          path: spec.maxUnavailable
+        template: web/pdb.yaml
+      - equal:
+          path: spec.minAvailable
+          value: 0
+        template: worker/pdb.yaml
+      - notExists:
+          path: spec.maxUnavailable
+        template: worker/pdb.yaml
+      - equal:
+          path: spec.minAvailable
+          value: 0
+        template: gateway/pdb.yaml
+      - notExists:
+          path: spec.maxUnavailable
+        template: gateway/pdb.yaml
