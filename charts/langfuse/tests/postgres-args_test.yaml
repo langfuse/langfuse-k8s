@@ -60,6 +60,18 @@ tests:
             name: DATABASE_ARGS
             value: "search_path=top"
         template: web/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_ARGS
+            value: "search_path=auth"
+        template: worker/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_ARGS
+            value: "search_path=top"
+        template: worker/deployment.yaml
 
   - it: omits DATABASE_ARGS when neither is set
     values:
@@ -71,3 +83,9 @@ tests:
             name: DATABASE_ARGS
           any: true
         template: web/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_ARGS
+          any: true
+        template: worker/deployment.yaml
