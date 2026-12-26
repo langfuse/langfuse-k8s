@@ -1,0 +1,91 @@
+suite: test postgres connection arguments
+templates:
+  - web/deployment.yaml
+  - worker/deployment.yaml
+tests:
+  - it: renders DATABASE_ARGS from postgresql.args
+    values:
+      - ../values.lint.yaml
+    set:
+      postgresql.args: "search_path=custom"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_ARGS
+            value: "search_path=custom"
+        template: web/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_ARGS
+            value: "search_path=custom"
+        template: worker/deployment.yaml
+
+  - it: renders DATABASE_ARGS from postgresql.auth.args
+    values:
+      - ../values.lint.yaml
+    set:
+      postgresql.auth.args: "search_path=custom"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_ARGS
+            value: "search_path=custom"
+        template: web/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_ARGS
+            value: "search_path=custom"
+        template: worker/deployment.yaml
+
+  - it: prefers postgresql.auth.args when both are set
+    values:
+      - ../values.lint.yaml
+    set:
+      postgresql.args: "search_path=top"
+      postgresql.auth.args: "search_path=auth"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_ARGS
+            value: "search_path=auth"
+        template: web/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_ARGS
+            value: "search_path=top"
+        template: web/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_ARGS
+            value: "search_path=auth"
+        template: worker/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_ARGS
+            value: "search_path=top"
+        template: worker/deployment.yaml
+
+  - it: omits DATABASE_ARGS when neither is set
+    values:
+      - ../values.lint.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_ARGS
+          any: true
+        template: web/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_ARGS
+          any: true
+        template: worker/deployment.yaml
