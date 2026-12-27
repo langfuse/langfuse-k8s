@@ -310,9 +310,16 @@ true
 - name: DATABASE_NAME
   value: {{ .Values.postgresql.auth.database | quote }}
 {{- end }}
-{{- if .Values.postgresql.args }}
+{{- /* postgresql.auth.args is documented as the same connection arguments as postgresql.args. */}}
+{{- $databaseArgs := "" }}
+{{- if .Values.postgresql.auth.args }}
+  {{- $databaseArgs = .Values.postgresql.auth.args }}
+{{- else if .Values.postgresql.args }}
+  {{- $databaseArgs = .Values.postgresql.args }}
+{{- end }}
+{{- if $databaseArgs }}
 - name: DATABASE_ARGS
-  value: {{ .Values.postgresql.args | quote }}
+  value: {{ $databaseArgs | quote }}
 {{- end }}
 {{- if .Values.postgresql.directUrl }}
 - name: DIRECT_URL
