@@ -29,6 +29,8 @@ WORKER_DRAIN_SECONDS="${WORKER_DRAIN_SECONDS:-60}"
 MC_IMAGE="${MC_IMAGE:-quay.io/minio/mc:latest}"
 IMAGE_TAG="${IMAGE_TAG:-}"
 MC_POD=""
+# While set, the EXIT trap scales v1 web back to this many replicas.
+V1_WEB_RESTORE=""
 RESUME_TARGET=0
 
 usage() {
@@ -61,7 +63,8 @@ Options:
       --force               Continue after Postgres lag / readiness / queue-drain failures
       --dry-run             Preflight + plan + generate values; do not change the cluster
       --skip-prereqs        Do not install cert-manager / ClickHouse operator
-      --worker-drain-seconds N  Max seconds to wait for v1 Redis queues after scaling web down (default: 60)
+      --worker-drain-seconds N  Max seconds to wait for v1 Redis queues after scaling web down;
+                            on timeout v1 web is scaled back up and the script stops (default: 60)
   -h, --help                Show this help
 
 Environment: KUBECTL, HELM, KCTX, NAMESPACE, WORKER_DRAIN_SECONDS, MC_IMAGE, IMAGE_TAG
@@ -258,11 +261,18 @@ fail_or_force() {
 }
 
 cleanup() {
+  if [ -n "$V1_WEB_RESTORE" ]; then
+    log "scaling ${SRC_FULLNAME}-web back to $V1_WEB_RESTORE replica(s)"
+    kx -n "$NAMESPACE" scale deploy/"${SRC_FULLNAME}-web" --replicas="$V1_WEB_RESTORE" >/dev/null \
+      || warn "could not scale ${SRC_FULLNAME}-web back; run: kubectl -n $NAMESPACE scale deploy/${SRC_FULLNAME}-web --replicas=$V1_WEB_RESTORE"
+  fi
   if [ -n "$MC_POD" ] && [ "$DRY_RUN" -eq 0 ]; then
     kx -n "$NAMESPACE" delete pod "$MC_POD" --wait=false >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 helm_apply() {
   local release=$1
@@ -843,24 +853,34 @@ v1_redis_pod() {
   return 1
 }
 
+# Jobs waiting, active or delayed in the BullMQ queues under <prefix>. Delayed
+# "repeat:<key>:<millis>" entries are not counted: BullMQ keeps the next run of
+# every repeatable job there for as long as the worker runs. Fails if any read
+# fails; redis-cli exits 0 on error replies, so every count must be an integer.
 v1_queue_depth() {
-  local pod=$1 pw=$2
+  local pod=$1 pw=$2 prefix=$3
   kx_exec_with_secret_env "$NAMESPACE" "$pod" REDISCLI_AUTH "$pw" sh -c '
+    prefix=$1
+    lua="local n = 0 for _, id in ipairs(redis.call([[ZRANGE]], KEYS[1], 0, -1)) do if id:sub(1, 7) ~= [[repeat:]] then n = n + 1 end end return n"
     depth=0
-    for k in $(redis-cli --no-auth-warning --scan --pattern "bull:*:wait"; redis-cli --no-auth-warning --scan --pattern "bull:*:active"); do
-      n=$(redis-cli --no-auth-warning LLEN "$k" 2>/dev/null || echo 0)
-      depth=$((depth + ${n:-0}))
-    done
-    for k in $(redis-cli --no-auth-warning --scan --pattern "bull:*:delayed"); do
-      n=$(redis-cli --no-auth-warning ZCARD "$k" 2>/dev/null || echo 0)
-      depth=$((depth + ${n:-0}))
+    for type in wait active delayed; do
+      keys=$(redis-cli --no-auth-warning --scan --pattern "$prefix:*:$type") || exit 1
+      for k in $keys; do
+        if [ "$type" = delayed ]; then
+          n=$(redis-cli --no-auth-warning EVAL "$lua" 1 "$k")
+        else
+          n=$(redis-cli --no-auth-warning LLEN "$k")
+        fi
+        case "$n" in ""|*[!0-9]*) exit 1 ;; esac
+        depth=$((depth + n))
+      done
     done
     echo "$depth"
-  ' | tr -d '[:space:]'
+  ' sh "$prefix" | tr -d '[:space:]'
 }
 
 drain_v1_queues() {
-  local pod pw depth i
+  local pod pw prefix depth deadline
   if [ "$REDIS_ON" -ne 1 ]; then
     if [ "$YES" -eq 1 ]; then
       log "v1 Redis is external — waiting ${WORKER_DRAIN_SECONDS}s for the worker to drain"
@@ -885,20 +905,30 @@ drain_v1_queues() {
     sleep "$WORKER_DRAIN_SECONDS"
     return 0
   fi
-  log "waiting up to ${WORKER_DRAIN_SECONDS}s for v1 Redis BullMQ queues on $pod to drain"
-  for i in $(seq 1 "$WORKER_DRAIN_SECONDS"); do
-    depth=$(v1_queue_depth "$pod" "$pw" || echo 999)
-    [ "${depth:-999}" = "0" ] && { log "v1 Redis queues are empty"; return 0; }
+  # Langfuse uses REDIS_KEY_PREFIX as the BullMQ key prefix; BullMQ defaults to "bull".
+  if ! prefix=$(kx -n "$NAMESPACE" exec "deploy/${SRC_FULLNAME}-worker" -c langfuse-worker -- env | sed -n 's/^REDIS_KEY_PREFIX=//p'); then
+    warn "could not read REDIS_KEY_PREFIX from the v1 worker; assuming the BullMQ prefix 'bull', so queues under any other prefix are not checked"
+    prefix=""
+  fi
+  prefix=${prefix:-bull}
+  log "waiting up to ${WORKER_DRAIN_SECONDS}s for v1 BullMQ queues under '$prefix:' on $pod to drain"
+  deadline=$((SECONDS + WORKER_DRAIN_SECONDS))
+  while :; do
+    depth=$(v1_queue_depth "$pod" "$pw" "$prefix" || echo unknown)
+    [ "$depth" = "0" ] && { log "v1 Redis queues are empty"; return 0; }
+    [ "$SECONDS" -lt "$deadline" ] || break
     sleep 1
   done
-  fail_or_force "v1 Redis queue depth is still ${depth:-unknown} after ${WORKER_DRAIN_SECONDS}s"
+  fail_or_force "v1 Redis queue depth is still $depth after ${WORKER_DRAIN_SECONDS}s"
 }
 
 # --- 7. Freeze & final delta ------------------------------------------------
 confirm "FREEZE window: scale down v1 web (then worker) and run final deltas? This starts application downtime."
 
+V1_WEB_RESTORE=$(kx -n "$NAMESPACE" get deploy "${SRC_FULLNAME}-web" -o jsonpath='{.spec.replicas}')
 kx -n "$NAMESPACE" scale deploy/"${SRC_FULLNAME}-web" --replicas=0
 drain_v1_queues
+V1_WEB_RESTORE=""
 kx -n "$NAMESPACE" scale deploy/"${SRC_FULLNAME}-worker" --replicas=0
 
 if [ "$PG_ON" -eq 1 ]; then
