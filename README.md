@@ -141,6 +141,8 @@ The web, worker, ClickHouse and Keeper images now honor `global.imageRegistry`. 
 
 The web, worker and gateway pods no longer mount a service account token, and the service account the chart creates has `automountServiceAccountToken: false`. Set `langfuse.serviceAccount.automountServiceAccountToken: true` if you use Oracle OKE Workload Identity for object storage (`LANGFUSE_OCI_AUTH_TYPE=workload_identity`), which reads this token, or if a sidecar or init container needs it (for example the Vault Agent injector with Kubernetes auth). IRSA, EKS Pod Identity and Azure Workload Identity inject their own projected token, and GKE Workload Identity uses the metadata server, so they do not depend on this setting. The pods are recreated once on upgrade.
 
+The web, worker and gateway containers now run with `allowPrivilegeEscalation: false`, all capabilities dropped, `runAsNonRoot: true` and the `RuntimeDefault` seccomp profile, which meets the Kubernetes Pod Security `restricted` profile. These settings are on the containers, so `extraContainers` and `extraInitContainers` are not affected. The pods are recreated once on upgrade. The web and worker images run as a numeric user (1001) from Langfuse 4.55.0. If you pin an older image, the kubelet cannot verify its named user (`nextjs` or `expressjs`) as non-root, and the new pods fail with `CreateContainerConfigError` while the old ones keep running. Set `langfuse.securityContext.runAsUser: 1001` for those images. Values you set under `langfuse.securityContext` are merged with the new defaults: set a key to `null` to remove it, as `{}` no longer clears them.
+
 ### Sizing
 
 By default, the chart will run with the minimum resources to provide a stable experience.

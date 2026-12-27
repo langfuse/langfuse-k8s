@@ -1,0 +1,81 @@
+suite: test container security context defaults
+templates:
+  - web/deployment.yaml
+  - worker/deployment.yaml
+  - gateway/deployment.yaml
+tests:
+  - it: should meet the restricted Pod Security profile on the web, worker and gateway containers by default
+    values:
+      - ../values.lint.yaml
+      - ../values.lint.gateway.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "langfuse-web")].securityContext
+          value: &restricted
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+        template: web/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "langfuse-worker")].securityContext
+          value: *restricted
+        template: worker/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "langfuse-gateway")].securityContext
+          value: *restricted
+        template: gateway/deployment.yaml
+
+  - it: should leave the pod security context empty by default
+    values:
+      - ../values.lint.yaml
+      - ../values.lint.gateway.yaml
+    asserts:
+      - isNullOrEmpty:
+          path: spec.template.spec.securityContext
+        template: web/deployment.yaml
+      - isNullOrEmpty:
+          path: spec.template.spec.securityContext
+        template: worker/deployment.yaml
+      - isNullOrEmpty:
+          path: spec.template.spec.securityContext
+        template: gateway/deployment.yaml
+
+  - it: should not apply the defaults to extra containers and init containers
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse.extraContainers:
+        - name: sidecar
+          image: busybox
+      langfuse.extraInitContainers:
+        - name: init
+          image: busybox
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[?(@.name == "sidecar")].securityContext
+        template: web/deployment.yaml
+      - notExists:
+          path: spec.template.spec.initContainers[?(@.name == "init")].securityContext
+        template: worker/deployment.yaml
+
+  - it: should merge user values with the defaults and drop keys set to null
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse.securityContext.readOnlyRootFilesystem: true
+      langfuse.securityContext.seccompProfile: null
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "langfuse-web")].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+        template: web/deployment.yaml
