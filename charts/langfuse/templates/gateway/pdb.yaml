@@ -11,11 +11,10 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  {{- if .Values.langfuse.gateway.pdb.minAvailable }}
+  {{- if not (has .Values.langfuse.gateway.pdb.minAvailable (list nil "")) }}
   minAvailable: {{ .Values.langfuse.gateway.pdb.minAvailable }}
-  {{- end }}
-  {{- if or .Values.langfuse.gateway.pdb.maxUnavailable (not .Values.langfuse.gateway.pdb.minAvailable) }}
-  maxUnavailable: {{ .Values.langfuse.gateway.pdb.maxUnavailable | default 1 }}
+  {{- else }}
+  maxUnavailable: {{ ternary 1 .Values.langfuse.gateway.pdb.maxUnavailable (has .Values.langfuse.gateway.pdb.maxUnavailable (list nil "")) }}
   {{- end }}
   selector:
     matchLabels:
