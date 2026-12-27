@@ -61,9 +61,20 @@ spec:
       initContainers:
         {{- toYaml .Values.langfuse.extraInitContainers | nindent 8 }}
       {{- end }}
-      {{- if .Values.langfuse.extraVolumes }}
+      {{- $env := include "langfuse.web.containerEnv" . }}
+      {{- $secretFiles := dict }}
+      {{- if .Values.langfuse.secretFiles.enabled }}
+      {{- $secretFiles = include "langfuse.secretFiles.convert" (dict "env" $env "mountPath" .Values.langfuse.secretFiles.mountPath) | fromYaml }}
+      {{- end }}
+      {{- $volumes := .Values.langfuse.extraVolumes | default list }}
+      {{- $volumeMounts := .Values.langfuse.extraVolumeMounts | default list }}
+      {{- if $secretFiles.sources }}
+      {{- $volumes = append $volumes (dict "name" "langfuse-secret-files" "projected" (dict "sources" $secretFiles.sources)) }}
+      {{- $volumeMounts = append $volumeMounts (dict "name" "langfuse-secret-files" "mountPath" .Values.langfuse.secretFiles.mountPath "readOnly" true) }}
+      {{- end }}
+      {{- with $volumes }}
       volumes:
-        {{- toYaml .Values.langfuse.extraVolumes | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
       {{- end }}
       containers:
         {{- $additionalContainers := concat (.Values.langfuse.extraContainers | default list ) (.Values.langfuse.web.pod.extraContainers | default list )}}
@@ -75,19 +86,25 @@ spec:
             {{- toYaml .Values.langfuse.securityContext | nindent 12 }}
           image: "{{ include "langfuse.imageRepository" (list $ .Values.langfuse.web.image) }}:{{ coalesce .Values.langfuse.web.image.tag .Values.langfuse.image.tag .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.langfuse.web.image.pullPolicy | default .Values.langfuse.image.pullPolicy }}
+          {{- if .Values.langfuse.secretFiles.enabled }}
+          command:
+            - dumb-init
+            - --
+            - /bin/sh
+            - -c
+            - |
+              {{- include "langfuse.secretFiles.script" . | nindent 14 }}
+            - langfuse-secret-files
+          args:
+            - ./web/entrypoint.sh
+            - node
+            - ./web/server.js
+          {{- end }}
           env:
-            {{- include "langfuse.commonEnv" . | nindent 12 }}
-            - name: PORT
-              value: {{ .Values.langfuse.web.service.port | quote }}
-            {{- include "langfuse.aiFeaturesMcpWebEnv" . | nindent 12 }}
-            {{- include "langfuse.gatewayWebEnv" . | nindent 12 }}
-            {{- $additionalEnv := concat (.Values.langfuse.additionalEnv | default list ) (.Values.langfuse.web.pod.additionalEnv | default list )}}
-            {{- if not (include "langfuse.getEnvVar" (dict "env" $additionalEnv "name" "HOSTNAME")) }}
-            - name: HOSTNAME
-              value: "0.0.0.0"
-            {{- end }}
-            {{- with $additionalEnv }}
-              {{- toYaml . | nindent 12 }}
+            {{- if .Values.langfuse.secretFiles.enabled }}
+            {{- toYaml $secretFiles.env | nindent 12 }}
+            {{- else }}
+            {{- $env | nindent 12 }}
             {{- end }}
           {{- $additionalEnvFrom := concat (.Values.langfuse.additionalEnvFrom | default list ) (.Values.langfuse.web.pod.additionalEnvFrom | default list )}}
           {{- with $additionalEnvFrom }}
@@ -136,9 +153,9 @@ spec:
           {{- end }}
           resources:
             {{- toYaml (.Values.langfuse.web.resources | default .Values.langfuse.resources) | nindent 12 }}
-          {{- if .Values.langfuse.extraVolumeMounts }}
+          {{- with $volumeMounts }}
           volumeMounts:
-            {{- toYaml .Values.langfuse.extraVolumeMounts | nindent 12 }}
+            {{- toYaml . | nindent 12 }}
           {{- end }}
       {{- with (coalesce .Values.langfuse.web.pod.nodeSelector .Values.langfuse.nodeSelector) }}
       nodeSelector:

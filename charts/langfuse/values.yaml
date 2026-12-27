@@ -162,6 +162,13 @@ langfuse:
   # -- Allows additional volume mounts to be added to all langfuse deployments
   extraVolumeMounts: []
 
+  # Read secrets from mounted files instead of environment variables in the langfuse web and worker containers.
+  secretFiles:
+    # -- Set to `true` to mount every `secretKeyRef` in the web and worker environment (chart-managed and from `additionalEnv`) as a read-only file named after the variable, instead of injecting it with `valueFrom.secretKeyRef`. A small loader started by `dumb-init` reads the files and then runs the image's `entrypoint.sh` and start command, so the official images are required (or images with the same entrypoint layout). Secrets in `additionalEnvFrom` are not converted.
+    enabled: false
+    # -- Directory in the web and worker containers where the secret files are mounted.
+    mountPath: /var/run/secrets/langfuse
+
   # -- Allows additional lifecycle hooks to be added to all langfuse deployments
   extraLifecycle: {}
 
