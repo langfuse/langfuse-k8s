@@ -1,0 +1,121 @@
+suite: test web and worker network policies
+templates:
+  - web/network-policy.yaml
+  - worker/network-policy.yaml
+  - validations.yaml
+values:
+  - ../values.lint.yaml
+release:
+  name: my-release
+  namespace: my-namespace
+tests:
+  - it: should not create network policies by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should render the web ingress rules and leave egress unrestricted
+    template: web/network-policy.yaml
+    set:
+      langfuse.web.networkPolicy:
+        ingress:
+          - from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: my-app
+            ports:
+              - port: 3000
+                protocol: TCP
+    asserts:
+      - hasDocuments:
+          count: 1
+      - containsDocument:
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          name: my-release-langfuse-web
+          namespace: my-namespace
+      - equal:
+          path: spec
+          value:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: langfuse
+                app.kubernetes.io/instance: my-release
+                app.kubernetes.io/component: web
+            policyTypes:
+              - Ingress
+            ingress:
+              - from:
+                  - namespaceSelector:
+                      matchLabels:
+                        kubernetes.io/metadata.name: my-app
+                ports:
+                  - port: 3000
+                    protocol: TCP
+
+  - it: should not restrict worker ingress when only egress is set
+    template: worker/network-policy.yaml
+    set:
+      langfuse.worker.networkPolicy:
+        egress:
+          - to:
+              - ipBlock:
+                  cidr: 10.0.0.0/8
+    asserts:
+      - containsDocument:
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          name: my-release-langfuse-worker
+          namespace: my-namespace
+      - equal:
+          path: spec
+          value:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: langfuse
+                app.kubernetes.io/instance: my-release
+                app.kubernetes.io/component: worker
+            policyTypes:
+              - Egress
+            egress:
+              - to:
+                  - ipBlock:
+                      cidr: 10.0.0.0/8
+
+  - it: should deny all traffic when both directions are empty lists
+    template: worker/network-policy.yaml
+    set:
+      langfuse.worker.networkPolicy:
+        ingress: []
+        egress: []
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Ingress
+            - Egress
+      - equal:
+          path: spec.ingress
+          value: []
+      - equal:
+          path: spec.egress
+          value: []
+
+  - it: should only create the policy of the configured component
+    template: worker/network-policy.yaml
+    set:
+      langfuse.web.networkPolicy:
+        ingress: []
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should reject unsupported network policy keys
+    template: validations.yaml
+    set:
+      langfuse.web.networkPolicy:
+        policyTypes:
+          - Egress
+    asserts:
+      - failedTemplate:
+          errorMessage: "langfuse.web.networkPolicy.policyTypes is not supported: only ingress and egress can be set, the chart sets the pod selector and policyTypes."
