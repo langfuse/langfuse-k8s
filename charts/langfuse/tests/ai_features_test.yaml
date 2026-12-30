@@ -103,6 +103,26 @@ tests:
             value: http://RELEASE-NAME-langfuse-web:3000
         template: worker/deployment.yaml
 
+  - it: uses the web Service's external port for the worker's MCP calls
+    values:
+      - ../values.lint.yaml
+    set:
+      langfuse:
+        web:
+          service:
+            externalPort: 80
+        aiFeatures:
+          inAppAgent:
+            mcp:
+              useInternalWebUrl: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LANGFUSE_MCP_BASE_URL
+            value: http://RELEASE-NAME-langfuse-web:80
+        template: worker/deployment.yaml
+
   - it: rejects a sandbox provider the chart cannot run
     values:
       - ../values.lint.yaml

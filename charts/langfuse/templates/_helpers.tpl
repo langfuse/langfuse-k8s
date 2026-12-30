@@ -961,7 +961,7 @@ has to stay externally resolvable.
 {{- $mcp := (((.Values.langfuse.aiFeatures | default dict).inAppAgent | default dict).mcp | default dict) -}}
 {{- if $mcp.useInternalWebUrl }}
 - name: LANGFUSE_MCP_BASE_URL
-  value: {{ printf "http://%s-web:%v" (include "langfuse.fullname" .) (.Values.langfuse.web.service.port) | quote }}
+  value: {{ printf "http://%s-web:%v" (include "langfuse.fullname" .) (.Values.langfuse.web.service.externalPort | default .Values.langfuse.web.service.port) | quote }}
 {{- end }}
 {{- end -}}
 
